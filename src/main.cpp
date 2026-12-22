@@ -39,13 +39,11 @@ const Symbol SYMBOLS[] = {
 };
 // ============================================
 const int COUNT = sizeof(SYMBOLS) / sizeof(SYMBOLS[0]);
-const int BARS = 15;
 const int BUTTON = 0;  // FLASH button (GPIO0)
 
 struct Quote {
   bool valid = false;
-  float price = 0, pct = 0, chg[BARS];
-  uint8_t n = 0;
+  float price = 0, pct = 0;
   uint32_t nextFetch = 0;
   int error = 0;
 } quotes[COUNT];
@@ -271,29 +269,22 @@ void fetchQuote(int i) {
     return;
   }
 
-  // keep the last BARS+1 closes
-  float c[BARS + 1];
-  int n = 0;
+  float previousClose = 0, priorClose = 0;
   long lastTime = 0;
-  auto push = [&](float v) {
-    if (n == BARS + 1) { memmove(c, c + 1, BARS * sizeof(float)); n--; }
-    c[n++] = v;
-  };
   JsonArray closes = r["indicators"]["quote"][0]["close"];
   for (size_t k = 0; k < closes.size(); k++) {
     if (closes[k].isNull()) continue;
-    push(closes[k].as<float>());
+    priorClose = previousClose;
+    previousClose = closes[k].as<float>();
     lastTime = r["timestamp"][k].as<long>();
   }
   long off = r["meta"]["gmtoffset"] | 0L;
   long now = r["meta"]["regularMarketTime"] | 0L;
-  if (n && (lastTime + off) / 86400 == (now + off) / 86400) c[n - 1] = price;
-  else push(price);
+  if (lastTime && (lastTime + off) / 86400 == (now + off) / 86400)
+    previousClose = priorClose;
 
   q.price = price;
-  q.n = n > 1 ? n - 1 : 0;
-  for (int k = 0; k < q.n; k++) q.chg[k] = (c[k + 1] - c[k]) / c[k] * 100.0f;
-  q.pct = q.n ? q.chg[q.n - 1] : 0;
+  q.pct = previousClose > 0 ? (price - previousClose) / previousClose * 100.0f : 0;
   q.valid = true;
   q.nextFetch = millis() + MARKET_REFRESH_MS;
 }
@@ -325,70 +316,70 @@ void drawPrice(float price, const char* cur) {
   char num[24];
   bool inr = !strcmp(cur, "INR");
   formatPrice(price, inr, num, sizeof(num));
-  oled.setFont(u8g2_font_7x13B_tf);
+  oled.setFont(u8g2_font_10x20_tf);
   int x = 128 - oled.getStrWidth(num);
-  oled.drawStr(x, 23, num);
-  if (inr) oled.drawXBMP(x - 8, 14, 6, 9, RUPEE);
-  else if (!strcmp(cur, "EUR")) oled.drawXBMP(x - 8, 14, 6, 9, EURO);
-  else if (!strcmp(cur, "KRW")) oled.drawXBMP(x - 9, 14, 7, 9, WON);
+  int currencyWidth = cur[0] ? oled.getUTF8Width(cur) : 0;
+  if (x - currencyWidth - 1 < 0) {
+    oled.setFont(u8g2_font_7x13B_tf);
+    x = 128 - oled.getStrWidth(num);
+  } else currencyWidth = oled.getUTF8Width(cur);
+  oled.drawStr(x, 62, num);
+  if (inr) oled.drawXBMP(x - 8, 53, 6, 9, RUPEE);
+  else if (!strcmp(cur, "EUR")) oled.drawXBMP(x - 8, 53, 6, 9, EURO);
+  else if (!strcmp(cur, "KRW")) oled.drawXBMP(x - 9, 53, 7, 9, WON);
   else {
     if (strlen(cur) > 2 && cur[0] == 'H') oled.setFont(u8g2_font_5x7_tf);  // HK$ needs the room
-    oled.drawUTF8(x - oled.getUTF8Width(cur) - 1, 23, cur);
+    oled.drawUTF8(x - oled.getUTF8Width(cur) - 1, 62, cur);
   }
 }
 
 void draw() {
   oled.clearBuffer();
   // top bar: time and city
-  oled.setFont(u8g2_font_6x10_tf);
+  oled.setFont(u8g2_font_7x13B_tf);
   time_t now = time(nullptr);
   char buf[24] = "--:--";
   if (now > 1700000000) strftime(buf, sizeof(buf), "%H:%M", localtime(&now));
-  oled.drawStr(0, 8, buf);
+  oled.drawStr(0, 10, buf);
   String c = city;
   while (c.length() && oled.getUTF8Width(c.c_str()) > 90) c.remove(c.length() - 1);
-  right(8, c.c_str());
-  oled.drawHLine(0, 11, 128);
+  right(10, c.c_str());
+  oled.drawHLine(0, 13, 128);
 
   if (screen == 0) {
-    oled.setFont(u8g2_font_6x10_tf);
-    oled.drawStr(0, 22, "TEMPERATURE");
+    oled.setFont(u8g2_font_7x13B_tf);
+    oled.drawStr(0, 26, "TEMPERATURE");
     if (haveWeather) {
       dtostrf(temp, 0, 1, buf);
       oled.setFont(u8g2_font_logisoso24_tn);
       int w = oled.getStrWidth(buf);
       int x = (128 - w - 20) / 2;
-      oled.drawStr(x, 51, buf);
+      oled.drawStr(x, 55, buf);
       oled.setFont(u8g2_font_10x20_tf);
-      oled.drawUTF8(x + w + 2, 41, "\xC2\xB0" "C");
-      oled.setFont(u8g2_font_6x10_tf);
+      oled.drawUTF8(x + w + 2, 45, "\xC2\xB0" "C");
+      oled.setFont(u8g2_font_7x13B_tf);
       snprintf(buf, sizeof(buf), "Humidity %.0f%%", humidity);
-      oled.drawStr(25, 63, buf);
-    } else oled.drawStr(0, 40, "Loading...");
+      oled.drawStr(18, 64, buf);
+    } else {
+      oled.setFont(u8g2_font_10x20_tf);
+      oled.drawStr(0, 48, "Loading...");
+    }
   } else {
     int i = screen - 1;
     Quote& q = quotes[i];
-    oled.setFont(u8g2_font_5x7_tf);
-    oled.drawStr(0, 21, SYMBOLS[i].label);
+    oled.setFont(u8g2_font_7x13B_tf);
+    oled.drawStr(0, 26, SYMBOLS[i].label);
     if (!q.valid) {
-      oled.drawStr(0, 40, "Waiting for data");
-      if (q.error) { snprintf(buf, sizeof(buf), "Error %d", q.error); oled.drawStr(0, 52, buf); }
+      oled.setFont(u8g2_font_10x20_tf);
+      oled.drawStr(0, 48, "Waiting");
+      oled.drawStr(0, 64, "for data");
+      if (q.error) { snprintf(buf, sizeof(buf), "Error %d", q.error); oled.drawStr(70, 64, buf); }
     } else {
       snprintf(buf, sizeof(buf), "%+.2f%%", q.pct);
-      oled.drawStr(0, 31, buf);
+      oled.setFont(u8g2_font_10x20_tf);
+      int pctWidth = oled.getStrWidth(buf);
+      oled.drawStr(128 - pctWidth, 42, buf);
       drawPrice(q.price, SYMBOLS[i].cur);
-      // bars: up = solid above the line, down = hollow below it
-      const int base = 49, half = 14;
-      float peak = 0.01f;
-      for (int k = 0; k < q.n; k++) peak = max(peak, fabsf(q.chg[k]));
-      oled.drawHLine(0, base, 128);
-      for (int k = 0; k < q.n; k++) {
-        int x = 4 + (BARS - q.n + k) * 8;
-        int h = max(1, (int)lroundf(fabsf(q.chg[k]) / peak * half));
-        if (q.chg[k] >= 0) oled.drawBox(x, base - h, 6, h);
-        else if (h < 3) oled.drawBox(x, base + 1, 6, h);
-        else oled.drawFrame(x, base + 1, 6, h);
-      }
     }
   }
   oled.sendBuffer();
