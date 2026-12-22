@@ -672,7 +672,8 @@ void setup() {
   server.begin();
   mdnsStarted = MDNS.begin(HOST_NAME);
   if (!mdnsStarted) Serial.println("mDNS startup failed");
-  message("Connected", "http://kiosk.local", "OTA: /update");
+  message("Connected", "http://kiosk.local",
+          String("IP: ") + WiFi.localIP().toString(), "OTA: /update");
   uint32_t until = millis() + 6000;
   while (!due(until)) { server.handleClient(); handleReset(); delay(10); }
   lastScreen = millis();
