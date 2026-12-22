@@ -20,7 +20,7 @@ const char* AP_PASS = "kiosk1234";          // 8+ characters
 const char* MANUAL_CITY = "";               // e.g. "Mumbai" to override IP location
 const float MANUAL_LAT = 19.076, MANUAL_LON = 72.877;
 const long  MANUAL_UTC_OFFSET = 19800;      // seconds, IST
-const uint32_t SCREEN_MS = 30000;
+const uint32_t SCREEN_MS = 10000;            // time each screen stays up
 const uint32_t MARKET_REFRESH_MS = 10UL * 60 * 1000;
 const uint32_t WEATHER_REFRESH_MS = 15UL * 60 * 1000;
 const uint32_t RETRY_MS = 60UL * 1000;
@@ -434,18 +434,25 @@ void loop() {
   server.handleClient();
   handleReset();
 
-  if (due(lastScreen + SCREEN_MS)) {
+  static uint32_t lastDraw = 0, lastDownload = 0;
+  bool next = due(lastScreen + SCREEN_MS);
+  if (next) {
     screen = (screen + 1) % (COUNT + 1);
     lastScreen = millis();
+  }
+  if (next || due(lastDraw + 1000)) {  // redraw every second so the clock stays current
+    lastDraw = millis();
     draw();
-    // at most one download per screen change
-    if (WiFi.status() == WL_CONNECTED) {
-      if (!located && due(nextLocate)) locate();
-      else if (located && (!nextWeather || due(nextWeather))) fetchWeather();
-      else {
-        for (int i = 0; i < COUNT; i++) {
-          if (!quotes[i].nextFetch || due(quotes[i].nextFetch)) { fetchQuote(i); break; }
-        }
+  }
+
+  // at most one download every 3 seconds, independent of the screen timing
+  if (WiFi.status() == WL_CONNECTED && due(lastDownload + 3000)) {
+    lastDownload = millis();
+    if (!located && due(nextLocate)) locate();
+    else if (located && (!nextWeather || due(nextWeather))) fetchWeather();
+    else {
+      for (int i = 0; i < COUNT; i++) {
+        if (!quotes[i].nextFetch || due(quotes[i].nextFetch)) { fetchQuote(i); break; }
       }
     }
   }
