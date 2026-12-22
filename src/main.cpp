@@ -2,6 +2,7 @@
 // Wiring: VCC->3V3  GND->GND  SCL->D1  SDA->D2
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266HTTPUpdateServer.h>
 #include <ESP8266HTTPClient.h>
@@ -17,6 +18,7 @@
 // ================= SETTINGS =================
 const char* AP_NAME = "Kiosk-Setup";
 const char* AP_PASS = "kiosk1234";          // 8+ characters
+const char* HOST_NAME = "kiosk";
 const char* MANUAL_CITY = "";               // e.g. "Mumbai" to override IP location
 const float MANUAL_LAT = 19.076, MANUAL_LON = 72.877;
 const long  MANUAL_UTC_OFFSET = 19800;      // seconds, IST
@@ -59,6 +61,7 @@ Ticker buttonTicker;
 
 volatile bool resetRequested = false;
 bool portal = false, connectPending = false;
+bool mdnsStarted = false;
 String portalStatus = "";
 String city = "";
 float lat = 0, lon = 0, temp = 0, humidity = 0;
@@ -350,6 +353,17 @@ void draw() {
     oled.setFont(u8g2_font_7x13B_tf);
     oled.drawStr(0, 26, "TEMPERATURE");
     if (haveWeather) {
+      const int thermoX = 8, thermoTop = 32, thermoBottom = 53;
+      const int thermoHeight = thermoBottom - thermoTop;
+      int tempFill = (int)((temp + 10.0f) * thermoHeight / 50.0f);
+      tempFill = constrain(tempFill, 0, thermoHeight);
+      oled.drawFrame(thermoX - 3, thermoTop, 7, thermoHeight + 1);
+      oled.drawDisc(thermoX, 57, 5);
+      if (tempFill > 0) {
+        oled.drawBox(thermoX - 1, thermoBottom - tempFill + 1, 3, tempFill);
+        oled.drawDisc(thermoX, 57, 3);
+      }
+
       dtostrf(temp, 0, 1, buf);
       oled.setFont(u8g2_font_logisoso24_tn);
       int w = oled.getStrWidth(buf);
@@ -357,9 +371,17 @@ void draw() {
       oled.drawStr(x, 55, buf);
       oled.setFont(u8g2_font_10x20_tf);
       oled.drawUTF8(x + w + 2, 45, "\xC2\xB0" "C");
-      oled.setFont(u8g2_font_7x13B_tf);
-      snprintf(buf, sizeof(buf), "Humidity %.0f%%", humidity);
-      oled.drawStr(18, 64, buf);
+
+      const int humidityX = 115, humidityTop = 32, humidityHeight = 25;
+      const int humidityInnerHeight = humidityHeight - 2;
+      int humidityFill = constrain((int)(humidity * humidityInnerHeight / 100.0f), 0, humidityInnerHeight);
+      oled.setFont(u8g2_font_5x7_tf);
+      oled.drawStr(107, 27, "RH");
+      oled.drawFrame(humidityX, humidityTop, 7, humidityHeight);
+      if (humidityFill > 0)
+        oled.drawBox(humidityX + 2, humidityTop + humidityHeight - 1 - humidityFill, 3, humidityFill);
+      snprintf(buf, sizeof(buf), "%.0f%%", humidity);
+      oled.drawStr(91, 63, buf);
     } else {
       oled.setFont(u8g2_font_10x20_tf);
       oled.drawStr(0, 48, "Loading...");
@@ -415,7 +437,9 @@ void setup() {
 
   updater.setup(&server, "/update", "admin", cfg.ota);
   server.begin();
-  message("Connected", "IP for updates:", WiFi.localIP().toString(), "/update");
+  mdnsStarted = MDNS.begin(HOST_NAME);
+  if (!mdnsStarted) Serial.println("mDNS startup failed");
+  message("Connected", "http://kiosk.local", "OTA: /update");
   uint32_t until = millis() + 6000;
   while (!due(until)) { server.handleClient(); handleReset(); delay(10); }
   lastScreen = millis();
@@ -423,6 +447,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  if (mdnsStarted) MDNS.update();
   handleReset();
 
   static uint32_t lastDraw = 0, lastDownload = 0;
