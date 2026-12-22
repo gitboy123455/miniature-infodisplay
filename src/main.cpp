@@ -20,19 +20,22 @@ const char* AP_PASS = "kiosk1234";          // 8+ characters
 const char* MANUAL_CITY = "";               // e.g. "Mumbai" to override IP location
 const float MANUAL_LAT = 19.076, MANUAL_LON = 72.877;
 const long  MANUAL_UTC_OFFSET = 19800;      // seconds, IST
-const uint32_t SCREEN_MS = 3000;
+const uint32_t SCREEN_MS = 30000;
 const uint32_t MARKET_REFRESH_MS = 10UL * 60 * 1000;
 const uint32_t WEATHER_REFRESH_MS = 15UL * 60 * 1000;
 const uint32_t RETRY_MS = 60UL * 1000;
 
-struct Symbol { const char* label; const char* code; };   // code is URL-encoded
+// code is URL-encoded. cur: INR, EUR, KRW are drawn as icons; anything else prints as text
+struct Symbol { const char* label; const char* code; const char* cur; };
 const Symbol SYMBOLS[] = {
-  {"NIFTY 50", "%5ENSEI"},   {"NIFTY 500", "%5ECRSLDX"}, {"BRENT $", "BZ%3DF"},
-  {"GOLD $/oz", "GC%3DF"},   {"NASDAQ", "%5EIXIC"},      {"S&P 500", "%5EGSPC"},
-  {"FTSE 100", "%5EFTSE"},   {"HANG SENG", "%5EHSI"},    {"SENSEX", "%5EBSESN"},
-  {"BANKNIFTY", "%5ENSEBANK"}, {"DOW", "%5EDJI"},        {"NIKKEI", "%5EN225"},
-  {"DAX", "%5EGDAXI"},       {"CAC 40", "%5EFCHI"},      {"SHANGHAI", "000001.SS"},
-  {"KOSPI", "%5EKS11"}
+  {"NIFTY 50", "%5ENSEI", "INR"},     {"NIFTY 500", "%5ECRSLDX", "INR"},
+  {"BRENT", "BZ%3DF", "$"},           {"GOLD /oz", "GC%3DF", "$"},
+  {"NASDAQ", "%5EIXIC", "$"},         {"S&P 500", "%5EGSPC", "$"},
+  {"FTSE 100", "%5EFTSE", "\xC2\xA3"}, {"HANG SENG", "%5EHSI", "HK$"},
+  {"SENSEX", "%5EBSESN", "INR"},      {"BANKNIFTY", "%5ENSEBANK", "INR"},
+  {"DOW", "%5EDJI", "$"},             {"NIKKEI", "%5EN225", "\xC2\xA5"},
+  {"DAX", "%5EGDAXI", "EUR"},         {"CAC 40", "%5EFCHI", "EUR"},
+  {"SHANGHAI", "000001.SS", "\xC2\xA5"}, {"KOSPI", "%5EKS11", "KRW"}
 };
 // ============================================
 const int COUNT = sizeof(SYMBOLS) / sizeof(SYMBOLS[0]);
@@ -297,6 +300,43 @@ void fetchQuote(int i) {
 
 void right(int y, const char* s) { oled.drawUTF8(128 - oled.getUTF8Width(s), y, s); }
 
+// 9-pixel-high icons for symbols missing from the fonts
+const uint8_t RUPEE[] PROGMEM = {0x3F,0x08,0x3F,0x08,0x0F,0x02,0x04,0x08,0x10};
+const uint8_t EURO[]  PROGMEM = {0x1C,0x22,0x01,0x0F,0x01,0x0F,0x01,0x22,0x1C};
+const uint8_t WON[]   PROGMEM = {0x49,0x49,0x7F,0x55,0x7F,0x36,0x36,0x22,0x22};
+
+// 1234567.5 -> "1,234,567.50", or "12,34,567.50" with Indian grouping
+void formatPrice(float v, bool indian, char* out, size_t size) {
+  char raw[20];
+  snprintf(raw, sizeof(raw), "%.2f", v);
+  int digits = strchr(raw, '.') - raw;
+  size_t j = 0;
+  for (int i = 0; raw[i] && j < size - 2; i++) {
+    int left = digits - i;  // integer digits still to write
+    bool comma = i > 0 && left > 0 && raw[i - 1] != '-' &&
+                 (indian ? (left == 3 || (left > 3 && (left - 3) % 2 == 0)) : left % 3 == 0);
+    if (comma) out[j++] = ',';
+    out[j++] = raw[i];
+  }
+  out[j] = 0;
+}
+
+void drawPrice(float price, const char* cur) {
+  char num[24];
+  bool inr = !strcmp(cur, "INR");
+  formatPrice(price, inr, num, sizeof(num));
+  oled.setFont(u8g2_font_7x13B_tf);
+  int x = 128 - oled.getStrWidth(num);
+  oled.drawStr(x, 23, num);
+  if (inr) oled.drawXBMP(x - 8, 14, 6, 9, RUPEE);
+  else if (!strcmp(cur, "EUR")) oled.drawXBMP(x - 8, 14, 6, 9, EURO);
+  else if (!strcmp(cur, "KRW")) oled.drawXBMP(x - 9, 14, 7, 9, WON);
+  else {
+    if (strlen(cur) > 2 && cur[0] == 'H') oled.setFont(u8g2_font_5x7_tf);  // HK$ needs the room
+    oled.drawUTF8(x - oled.getUTF8Width(cur) - 1, 23, cur);
+  }
+}
+
 void draw() {
   oled.clearBuffer();
   // top bar: time and city
@@ -336,9 +376,7 @@ void draw() {
     } else {
       snprintf(buf, sizeof(buf), "%+.2f%%", q.pct);
       oled.drawStr(0, 31, buf);
-      oled.setFont(u8g2_font_7x13B_tf);
-      snprintf(buf, sizeof(buf), "%.2f", q.price);
-      right(23, buf);
+      drawPrice(q.price, SYMBOLS[i].cur);
       // bars: up = solid above the line, down = hollow below it
       const int base = 49, half = 14;
       float peak = 0.01f;
