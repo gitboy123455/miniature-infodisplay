@@ -1,4 +1,4 @@
-// NodeMCU ESP8266 + 1.3" SH1106 OLED info kiosk
+// NodeMCU ESP8266 + 0.96" SSD1306 OLED info kiosk (128x64)
 // Wiring: VCC->3V3  GND->GND  SCL->D1  SDA->D2
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
@@ -51,7 +51,7 @@ struct Quote {
 struct Config { uint32_t magic; char ssid[33]; char pass[65]; char ota[33]; } cfg;
 const uint32_t MAGIC = 0x4B494F31;
 
-U8G2_SH1106_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(U8G2_R0, U8X8_PIN_NONE);
 ESP8266WebServer server(80);
 ESP8266HTTPUpdateServer updater;
 DNSServer dns;
