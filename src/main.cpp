@@ -26,8 +26,8 @@ const uint32_t SCREEN_MS = 10000;            // time each screen stays up
 const uint32_t MARKET_REFRESH_MS = 5000;
 const uint32_t WEATHER_REFRESH_MS = 15UL * 60 * 1000;
 const uint32_t RETRY_MS = 60UL * 1000;
-const int MAX_TICKERS = 100;
-const size_t TICKER_LIST_SIZE = 2100;
+const int MAX_TICKERS = 20;
+const size_t TICKER_LIST_SIZE = 420;
 
 // Ticker codes are stored raw and URL-encoded only when making a request.
 struct Symbol { char label[25]; char code[24]; char cur[8]; };
@@ -36,10 +36,7 @@ const Symbol DEFAULT_TICKERS[] = {
   {"BRENT", "BZ=F", "$"},             {"GOLD /oz", "GC=F", "$"},
   {"NASDAQ", "^IXIC", "$"},           {"S&P 500", "^GSPC", "$"},
   {"FTSE 100", "^FTSE", "\xC2\xA3"},  {"HANG SENG", "^HSI", "HK$"},
-  {"SENSEX", "^BSESN", "INR"},        {"BANKNIFTY", "^NSEBANK", "INR"},
-  {"DOW", "^DJI", "$"},               {"NIKKEI", "^N225", "\xC2\xA5"},
-  {"DAX", "^GDAXI", "EUR"},           {"CAC 40", "^FCHI", "EUR"},
-  {"SHANGHAI", "000001.SS", "\xC2\xA5"}, {"KOSPI", "^KS11", "KRW"}
+  {"BANKNIFTY", "^NSEBANK", "INR"},   {"US 10Y %", "^TNX", ""}
 };
 // ============================================
 const int DEFAULT_TICKER_COUNT = sizeof(DEFAULT_TICKERS) / sizeof(DEFAULT_TICKERS[0]);
