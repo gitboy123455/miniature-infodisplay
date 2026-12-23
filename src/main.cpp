@@ -24,10 +24,10 @@ const float MANUAL_LAT = 19.076, MANUAL_LON = 72.877;
 const long  MANUAL_UTC_OFFSET = 19800;      // seconds, IST
 const uint32_t SCREEN_MS = 10000;            // time each screen stays up
 const uint32_t MARKET_REFRESH_MS = 5000;
-const uint32_t WEATHER_REFRESH_MS = 5000;
+const uint32_t WEATHER_REFRESH_MS = 15UL * 60 * 1000;
 const uint32_t RETRY_MS = 60UL * 1000;
-const int MAX_TICKERS = 16;
-const size_t TICKER_LIST_SIZE = 336;
+const int MAX_TICKERS = 100;
+const size_t TICKER_LIST_SIZE = 2100;
 
 // Ticker codes are stored raw and URL-encoded only when making a request.
 struct Symbol { char label[25]; char code[24]; char cur[8]; };
