@@ -604,8 +604,10 @@ void draw() {
   } else {
     int i = screen - 1;
     Quote& q = quotes[i];
-    oled.setFont(u8g2_font_7x13B_tf);
-    oled.drawStr(0, 26, tickers[i].label);
+    oled.setFont(u8g2_font_10x20_tf);                  // bigger name
+    if (oled.getStrWidth(tickers[i].label) > 128)
+      oled.setFont(u8g2_font_7x13B_tf);                // long names stay smaller
+    oled.drawStr(0, 27, tickers[i].label);
     if (!q.valid) {
       oled.setFont(u8g2_font_10x20_tf);
       oled.drawStr(0, 48, "Waiting");
@@ -622,10 +624,25 @@ void draw() {
   oled.sendBuffer();
 }
 
+// boot logo: rising bars with the product name
+void showLogo() {
+  const char* name = "MARKET KIOSK";                   // change the name here
+  oled.clearBuffer();
+  oled.drawBox(34, 30, 10, 10);
+  oled.drawBox(48, 24, 10, 16);
+  oled.drawBox(62, 28, 10, 12);
+  oled.drawBox(76, 12, 10, 28);
+  oled.setFont(u8g2_font_7x13B_tf);
+  oled.drawStr((128 - oled.getStrWidth(name)) / 2, 57, name);
+  oled.sendBuffer();
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(BUTTON, INPUT_PULLUP);
   oled.begin();
+  showLogo();
+  delay(2500);
   buttonTicker.attach_ms(100, checkButton);
   EEPROM.begin(sizeof(Config));
   EEPROM.get(0, cfg);
